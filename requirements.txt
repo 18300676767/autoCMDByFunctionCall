@@ -1,0 +1,15 @@
+# 核心依赖
+requests>=2.31.0
+pyyaml>=6.0
+typing-extensions>=4.0.0
+
+# 日志和工具
+colorama>=0.4.6
+rich>=13.0.0
+
+# 系统操作
+psutil>=5.9.0
+
+# 可选依赖（用于增强功能）
+# docker>=6.0.0  # 如果需要Docker API
+# webbrowser  # Python标准库，无需安装
