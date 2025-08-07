@@ -55,10 +55,14 @@ class CommandTools:
     def get_system_info(self) -> Dict[str, Any]:
         """获取系统信息"""
         try:
+            import platform
+            import socket
+            
             info = {
-                "platform": platform.system(),
-                "platform_version": platform.version(),
-                "machine": platform.machine(),
+                "os": platform.system(),
+                "hostname": socket.gethostname(),
+                "kernel": platform.release(),
+                "architecture": platform.machine(),
                 "processor": platform.processor(),
                 "python_version": platform.python_version()
             }
@@ -75,6 +79,14 @@ class CommandTools:
                                 break
                 except:
                     pass
+                
+                # 获取内核版本
+                try:
+                    result = subprocess.run("uname -r", shell=True, capture_output=True, text=True)
+                    if result.returncode == 0:
+                        info["kernel"] = result.stdout.strip()
+                except:
+                    pass
             
             return {
                 "success": True,
@@ -89,40 +101,88 @@ class CommandTools:
     def get_memory_usage(self) -> Dict[str, Any]:
         """获取内存使用情况"""
         try:
-            if platform.system() == "Linux":
-                # Linux系统使用free命令
-                result = subprocess.run("free -h", shell=True, capture_output=True, text=True)
-                if result.returncode == 0:
-                    return {
-                        "success": True,
-                        "output": "内存使用情况:",
-                        "data": {
-                            "raw_output": result.stdout,
-                            "command": "free -h"
+            import psutil
+            
+            # 使用psutil获取内存信息
+            memory = psutil.virtual_memory()
+            
+            # 转换为GB
+            total_gb = memory.total / (1024**3)
+            available_gb = memory.available / (1024**3)
+            used_gb = memory.used / (1024**3)
+            
+            # 格式化显示
+            total_str = f"{total_gb:.1f}GB"
+            available_str = f"{available_gb:.1f}GB"
+            used_str = f"{used_gb:.1f}GB"
+            usage_percent = memory.percent
+            
+            data = {
+                "total": total_str,
+                "available": available_str,
+                "used": used_str,
+                "usage_percent": usage_percent,
+                "raw_output": f"总内存: {total_str}, 已使用: {used_str}, 可用: {available_str}, 使用率: {usage_percent:.1f}%"
+            }
+            
+            return {
+                "success": True,
+                "output": "内存使用情况:",
+                "data": data
+            }
+            
+        except ImportError:
+            # 如果psutil不可用，使用系统命令
+            try:
+                if platform.system() == "Linux":
+                    # Linux系统使用free命令
+                    result = subprocess.run("free -h", shell=True, capture_output=True, text=True)
+                    if result.returncode == 0:
+                        # 解析free命令输出
+                        lines = result.stdout.strip().split('\n')
+                        if len(lines) >= 2:
+                            mem_line = lines[1].split()
+                            if len(mem_line) >= 7:
+                                total = mem_line[1]
+                                used = mem_line[2]
+                                available = mem_line[6]
+                                
+                                # 计算使用率
+                                try:
+                                    total_kb = int(mem_line[1].replace('Gi', '').replace('Mi', '').replace('Ki', ''))
+                                    used_kb = int(mem_line[2].replace('Gi', '').replace('Mi', '').replace('Ki', ''))
+                                    usage_percent = (used_kb / total_kb) * 100
+                                except:
+                                    usage_percent = 0
+                                
+                                data = {
+                                    "total": total,
+                                    "used": used,
+                                    "available": available,
+                                    "usage_percent": usage_percent,
+                                    "raw_output": result.stdout
+                                }
+                                
+                                return {
+                                    "success": True,
+                                    "output": "内存使用情况:",
+                                    "data": data
+                                }
+                elif platform.system() == "Windows":
+                    # Windows系统使用wmic命令
+                    result = subprocess.run("wmic OS get TotalVisibleMemorySize,FreePhysicalMemory /Value", 
+                                         shell=True, capture_output=True, text=True)
+                    if result.returncode == 0:
+                        return {
+                            "success": True,
+                            "output": "内存使用情况:",
+                            "data": {
+                                "raw_output": result.stdout,
+                                "message": "Windows系统内存信息"
+                            }
                         }
-                    }
-            elif platform.system() == "Windows":
-                # Windows系统使用wmic命令
-                result = subprocess.run("wmic OS get TotalVisibleMemorySize,FreePhysicalMemory /Value", 
-                                     shell=True, capture_output=True, text=True)
-                if result.returncode == 0:
-                    return {
-                        "success": True,
-                        "output": "内存使用情况:",
-                        "data": {
-                            "raw_output": result.stdout,
-                            "command": "wmic OS get TotalVisibleMemorySize,FreePhysicalMemory /Value"
-                        }
-                    }
-            else:
-                # 其他系统
-                return {
-                    "success": True,
-                    "output": "内存使用情况:",
-                    "data": {
-                        "message": f"当前系统 {platform.system()} 暂不支持内存查询"
-                    }
-                }
+            except Exception as e:
+                logger.error(f"使用系统命令获取内存信息失败: {str(e)}")
             
             return {"success": False, "error": "无法获取内存信息"}
             
